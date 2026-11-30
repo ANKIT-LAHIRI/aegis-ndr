@@ -23,7 +23,7 @@ MAX_PER_LABEL = 20
 
 # --- Step 1: read every row and bucket it by its label ---
 rows_by_label = {}
-with open("combined_flows.csv", newline="") as f:
+with open("data/combined_flows.csv", newline="") as f:
     reader = csv.DictReader(f)
     fieldnames = reader.fieldnames
     for row in reader:
@@ -41,10 +41,10 @@ for label, rows in rows_by_label.items():
     balanced_rows.extend(sample)
 
 # --- Step 3: write the balanced dataset to its own file ---
-with open("balanced_flows.csv", "w", newline="") as f:
+with open("data/balanced_flows.csv", "w", newline="") as f:
     writer = csv.DictWriter(f, fieldnames=fieldnames)
     writer.writeheader()
     for row in balanced_rows:
         writer.writerow(row)
 
-print(f"\nWrote {len(balanced_rows)} rows to balanced_flows.csv")
+print(f"\nWrote {len(balanced_rows)} rows to data/balanced_flows.csv")

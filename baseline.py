@@ -33,7 +33,7 @@ def classify(row):
     return "normal"
 
 
-with open("balanced_flows.csv", newline="") as f:
+with open("data/balanced_flows.csv", newline="") as f:
     rows = list(csv.DictReader(f))
 
 correct = 0

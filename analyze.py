@@ -3,7 +3,7 @@ from collections import defaultdict
 
 groups = defaultdict(list)
 
-with open("combined_flows.csv") as f:
+with open("data/combined_flows.csv") as f:
     reader = csv.DictReader(f)
     for row in reader:
         groups[row["label"]].append(row)

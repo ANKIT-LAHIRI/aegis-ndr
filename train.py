@@ -25,7 +25,7 @@ from sklearn.tree import DecisionTreeClassifier, export_text
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import classification_report, accuracy_score
 
-rows = list(csv.DictReader(open("balanced_flows.csv")))
+rows = list(csv.DictReader(open("data/balanced_flows.csv")))
 X = [[int(r["packets"]), int(r["bytes"]), float(r["duration"]), int(r["syns"])] for r in rows]
 y = [r["label"] for r in rows]
 
