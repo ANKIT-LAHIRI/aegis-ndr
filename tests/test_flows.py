@@ -7,6 +7,7 @@ and checks the numbers against what we know we put in.
 """
 
 import csv
+import statistics
 
 from scapy.all import ARP, Ether, ICMP, IP, TCP, UDP, Raw, wrpcap
 
@@ -125,6 +126,93 @@ def test_mixed_capture_sorted_largest_flow_first(tmp_path):
     assert by_endpoint_port(rows, 443)["packets"] == 2
 
 
+# --- richer features: direction, sizes, timing, flags ------------------------
+
+def test_session_direction_split(tmp_path):
+    session = ssh_session_packets()
+    client = [p for p in session if p[IP].src == ATTACKER]
+    server = [p for p in session if p[IP].src == VICTIM]
+
+    r = flows.extract_flows(write_pcap(tmp_path, session), "normal")[0]
+    assert r["dst_port"] == 22
+    assert r["fwd_packets"] == len(client) == 5
+    assert r["bwd_packets"] == len(server) == 3
+    assert r["fwd_bytes"] == sum(len(p) for p in client)
+    assert r["bwd_bytes"] == sum(len(p) for p in server)
+    assert r["fwd_bytes"] + r["bwd_bytes"] == r["bytes"]
+
+
+def test_session_sizes_timing_and_flags(tmp_path):
+    session = ssh_session_packets()
+    sizes = [len(p) for p in session]
+
+    r = flows.extract_flows(write_pcap(tmp_path, session), "normal")[0]
+    assert abs(r["pkt_size_mean"] - statistics.fmean(sizes)) < 0.01
+    assert abs(r["pkt_size_std"] - statistics.pstdev(sizes)) < 0.01
+    # packets are exactly 0.5s apart -> mean gap 0.5, no variation at all
+    assert abs(r["iat_mean"] - 0.5) < 1e-6
+    assert r["iat_std"] < 1e-6
+    assert r["fins"] == 2      # one FIN/ACK from each side
+    assert r["rsts"] == 0
+
+
+def test_scan_probe_features(tmp_path):
+    rows = flows.extract_flows(write_pcap(tmp_path, syn_scan_packets()), "portscan")
+    assert sorted(r["dst_port"] for r in rows) == [21, 80, 443]
+    for r in rows:
+        assert r["fwd_packets"] == 1 and r["bwd_packets"] == 1
+        assert r["rsts"] == 1      # closed port answers with RST/ACK
+        assert r["fins"] == 0
+        assert r["iat_mean"] < 0.01
+
+
+def test_irregular_timing_has_higher_iat_std(tmp_path):
+    """The reason iat_std exists: a script fires at a steady rhythm, a person
+    does not. Same packets, two timing patterns, different iat_std."""
+    steady = ssh_session_packets()                      # 0.5s, 0.5s, 0.5s, ...
+    jittery = ssh_session_packets()
+    for p, t in zip(jittery, [0.0, 0.1, 0.2, 3.0, 3.1, 9.0, 9.2, 9.3]):
+        p.time = 2000.0 + t
+
+    r_steady = flows.extract_flows(write_pcap(tmp_path, steady, "a.pcap"), "x")[0]
+    r_jittery = flows.extract_flows(write_pcap(tmp_path, jittery, "b.pcap"), "x")[0]
+    assert r_jittery["iat_std"] > r_steady["iat_std"] + 1.0
+    # gaps 0.1,0.1,2.8,0.1,5.9,0.2,0.1 -> mean 9.3 / 7
+    assert abs(r_jittery["iat_mean"] - 9.3 / 7) < 1e-6
+
+
+def test_initiator_without_syn_is_first_sender(tmp_path):
+    """UDP has no SYN, so whoever sent first counts as the initiator."""
+    pkts = stamp([
+        Ether() / IP(src=ATTACKER, dst=VICTIM) / UDP(sport=5353, dport=53) / Raw(b"q" * 30),
+        Ether() / IP(src=VICTIM, dst=ATTACKER) / UDP(sport=53, dport=5353) / Raw(b"a" * 90),
+    ], start=4000.0, gap=0.02)
+    r = flows.extract_flows(write_pcap(tmp_path, pkts), "background")[0]
+    assert r["dst_port"] == 53
+    assert r["fwd_bytes"] == len(pkts[0])
+    assert r["bwd_bytes"] == len(pkts[1])
+    assert r["syns"] == 0 and r["fins"] == 0 and r["rsts"] == 0
+
+
+def test_initiator_is_syn_sender_even_if_not_first_packet(tmp_path):
+    """If the capture caught a stray server packet before the client's SYN,
+    the SYN sender is still the initiator (so dst_port is 22, not 50000)."""
+    session = ssh_session_packets()
+    stray = Ether() / IP(src=VICTIM, dst=ATTACKER) / TCP(sport=22, dport=50000, flags="A")
+    stray.time = 1999.0
+    r = flows.extract_flows(write_pcap(tmp_path, [stray] + session), "normal")[0]
+    assert r["dst_port"] == 22
+    assert r["fwd_packets"] == 5 and r["bwd_packets"] == 4
+
+
+def test_single_packet_flow_has_zero_timing(tmp_path):
+    pkt = stamp([Ether() / IP(src=ATTACKER, dst=VICTIM) / TCP(sport=40001, dport=8080, flags="S")])
+    r = flows.extract_flows(write_pcap(tmp_path, pkt), "portscan")[0]
+    assert r["iat_mean"] == 0.0 and r["iat_std"] == 0.0
+    assert r["pkt_size_std"] == 0.0
+    assert r["bwd_packets"] == 0
+
+
 # --- CLI ---------------------------------------------------------------------
 
 def test_cli_writes_csv(tmp_path, capsys):
@@ -137,6 +225,9 @@ def test_cli_writes_csv(tmp_path, capsys):
         reader = csv.DictReader(f)
         assert reader.fieldnames == flows.FIELDNAMES
         rows = list(reader)
+    assert "iat_mean" in flows.FIELDNAMES
+    assert flows.FIELDNAMES[:6] == ["endpoints", "proto", "packets", "bytes", "duration", "syns"]
+    assert flows.FIELDNAMES[-1] == "label"
     assert len(rows) == 4
     assert {r["label"] for r in rows} == {"mixed"}
     assert "ENDPOINTS" in capsys.readouterr().out   # the table is still printed
