@@ -16,9 +16,16 @@ Anything else is treated as normal.
 This is deliberately simple. It is expected to have blind spots, and
 finding those blind spots — not just the headline accuracy — is the
 actual goal of this script.
+
+classify() is a plain function so evaluate.py can import it and score
+the same rules on the same cross-validation folds as the trained models.
+Running this file directly still prints the original report.
 """
 
 import csv
+
+# Labels that count as "attack-like" when scoring the rules.
+ATTACK_LIKE = ("attack", "portscan", "attack_blocked")
 
 
 def classify(row):
@@ -33,44 +40,49 @@ def classify(row):
     return "normal"
 
 
-with open("data/balanced_flows.csv", newline="") as f:
-    rows = list(csv.DictReader(f))
+def main(path="data/balanced_flows.csv"):
+    with open(path, newline="") as f:
+        rows = list(csv.DictReader(f))
 
-correct = 0
-total = len(rows)
+    correct = 0
+    total = len(rows)
 
-print(f"{'TRUE LABEL':<18}{'PREDICTED':<22}{'MATCH?':<8}")
-print("-" * 48)
+    print(f"{'TRUE LABEL':<18}{'PREDICTED':<22}{'MATCH?':<8}")
+    print("-" * 48)
 
-for row in rows:
-    prediction = classify(row)
-    true_label = row["label"]
+    for row in rows:
+        prediction = classify(row)
+        true_label = row["label"]
 
-    # ground truth: is this flow actually attack-like?
-    is_attack_like = true_label in ("attack", "portscan", "attack_blocked")
-    # rule's opinion: did it flag anything at all?
-    predicted_attack_like = prediction != "normal"
+        # ground truth: is this flow actually attack-like?
+        is_attack_like = true_label in ATTACK_LIKE
+        # rule's opinion: did it flag anything at all?
+        predicted_attack_like = prediction != "normal"
 
-    match = is_attack_like == predicted_attack_like
-    correct += match
+        match = is_attack_like == predicted_attack_like
+        correct += match
 
-    print(f"{true_label:<18}{prediction:<22}{'YES' if match else 'NO':<8}")
+        print(f"{true_label:<18}{prediction:<22}{'YES' if match else 'NO':<8}")
 
-print(f"\nBaseline accuracy (attack-like vs normal-like): "
-      f"{correct}/{total} = {correct/total:.1%}")
+    print(f"\nBaseline accuracy (attack-like vs normal-like): "
+          f"{correct}/{total} = {correct/total:.1%}")
 
-# --- per-class breakdown: the number that actually matters ---
-print("\nPer-class breakdown:")
-by_label = {}
-for row in rows:
-    label = row["label"]
-    prediction = classify(row)
-    is_attack_like = label in ("attack", "portscan", "attack_blocked")
-    predicted_attack_like = prediction != "normal"
-    match = is_attack_like == predicted_attack_like
-    by_label.setdefault(label, [0, 0])
-    by_label[label][0] += match
-    by_label[label][1] += 1
+    # --- per-class breakdown: the number that actually matters ---
+    print("\nPer-class breakdown:")
+    by_label = {}
+    for row in rows:
+        label = row["label"]
+        prediction = classify(row)
+        is_attack_like = label in ATTACK_LIKE
+        predicted_attack_like = prediction != "normal"
+        match = is_attack_like == predicted_attack_like
+        by_label.setdefault(label, [0, 0])
+        by_label[label][0] += match
+        by_label[label][1] += 1
 
-for label, (hits, n) in by_label.items():
-    print(f"  {label:<18}{hits}/{n} = {hits/n:.0%}")
+    for label, (hits, n) in by_label.items():
+        print(f"  {label:<18}{hits}/{n} = {hits/n:.0%}")
+
+
+if __name__ == "__main__":
+    main()
