@@ -161,6 +161,8 @@ The model correctly learned `portscan` (the one category with abundant examples)
 - [x] Build isolated attack lab (attacker + victim VMs with static IPs)
 - [x] Generate and capture labeled traffic (port scans, SSH brute-force)
 - [x] Extract flow-level features (packets, bytes, duration, SYN count)
+- [x] Make the pipeline reusable and tested: `extract_flows()` + CLI in `flows.py`, glob-based `merge.py`, pytest suite on synthetic pcaps
+- [x] Add richer flow features: destination port, per-direction packets/bytes, packet-size and inter-arrival-time mean/std, FIN/RST counts
 - [x] Exploratory analysis across attack, normal, and reconnaissance traffic
 - [x] Deploy a working rate-limiting defense (fail2ban) and test it against real attack traffic
 - [x] Document a defense-evasion finding (parallel attack vs. threshold-based ban) with reproducible before/after data
