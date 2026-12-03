@@ -91,6 +91,8 @@ Five labelled traffic categories, generated on the lab and processed through a s
 
 **Evaluation scripts:** `evaluate.py` compares the rule baseline, a decision tree and a random forest on the same repeated stratified k-fold splits (mean ± std accuracy, macro-F1, per-class recall, summed confusion matrix). If `data/combined_flows.csv` is not present it runs on a clearly labelled synthetic dataset from `synthetic_data.py`, which only tests the code — real numbers need the real captures.
 
+**Anomaly detection:** `anomaly.py` trains an Isolation Forest on `normal` flows only, so it can flag attacks it was never shown. False positives are counted with leave-one-out on held-out normal flows; every other class is scored only, never trained on. It also prints how much the results move with the `contamination` setting, which is shaky with so few normal sessions — on the synthetic data, 4 normal rows are not enough for it to separate anything, which is why more normal captures matter.
+
 ---
 
 ## Defense in action: fail2ban and a race-condition finding
@@ -173,6 +175,7 @@ The model correctly learned `portscan` (the one category with abundant examples)
 - [x] Train a first ML model and evaluate honestly against the baseline (decision tree, 80% — not yet competitive; diagnosed as a data-volume gap, not a model problem)
 - [x] Capture more `normal` and `attack_blocked` sessions, re-evaluate, and discover a second issue: 10-seed accuracy ranges 72.7%–90.9% (evaluation instability from too little data)
 - [x] Replace the single train/test split with repeated stratified k-fold (`evaluate.py`): baseline vs decision tree vs random forest on the same folds, mean ± std accuracy, macro-F1, per-class recall, summed confusion matrix
+- [x] Add an unsupervised anomaly detector (`anomaly.py`): Isolation Forest trained on normal flows only, attack flows flagged vs false positives on held-out normal flows, contamination sensitivity shown
 - [ ] Capture enough data for k-fold cross-validation to replace single-seed evaluation
 - [ ] Capture more `background` traffic specifically (still 1 example)
 - [ ] Implement signature detection using Suricata and compare with baseline/fail2ban
