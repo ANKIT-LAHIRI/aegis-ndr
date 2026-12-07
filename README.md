@@ -93,6 +93,8 @@ Five labelled traffic categories, generated on the lab and processed through a s
 
 **Anomaly detection:** `anomaly.py` trains an Isolation Forest on `normal` flows only, so it can flag attacks it was never shown. False positives are counted with leave-one-out on held-out normal flows; every other class is scored only, never trained on. It also prints how much the results move with the `contamination` setting, which is shaky with so few normal sessions — on the synthetic data, 4 normal rows are not enough for it to separate anything, which is why more normal captures matter.
 
+**API:** `train_and_save.py` trains the random forest once on all rows and saves it with joblib (`models/flow_model.joblib`, not committed). `uvicorn api.main:app` then serves `POST /analyze`, which takes a `.pcap` upload, runs it through `flows.py`, the `baseline.py` rules and the saved model, and returns every flow plus alerts as JSON (`high` when the rules and the model agree, `medium` when only one does), and `GET /health`. Without a saved model it runs on the rules alone and says so. A model trained on the synthetic dataset only proves the plumbing works.
+
 ---
 
 ## Defense in action: fail2ban and a race-condition finding
@@ -176,6 +178,7 @@ The model correctly learned `portscan` (the one category with abundant examples)
 - [x] Capture more `normal` and `attack_blocked` sessions, re-evaluate, and discover a second issue: 10-seed accuracy ranges 72.7%–90.9% (evaluation instability from too little data)
 - [x] Replace the single train/test split with repeated stratified k-fold (`evaluate.py`): baseline vs decision tree vs random forest on the same folds, mean ± std accuracy, macro-F1, per-class recall, summed confusion matrix
 - [x] Add an unsupervised anomaly detector (`anomaly.py`): Isolation Forest trained on normal flows only, attack flows flagged vs false positives on held-out normal flows, contamination sensitivity shown
+- [x] Build a FastAPI service (`api/`) for uploaded captures: `POST /analyze` returns per-flow rule + model predictions and alerts as JSON, `GET /health`; model trained and saved once with `train_and_save.py` (joblib)
 - [ ] Capture enough data for k-fold cross-validation to replace single-seed evaluation
 - [ ] Capture more `background` traffic specifically (still 1 example)
 - [ ] Implement signature detection using Suricata and compare with baseline/fail2ban
