@@ -2,6 +2,8 @@
 api/main.py — a small FastAPI service around the Aegis pipeline.
 
 Endpoints:
+  GET  /          the dashboard (api/static/index.html): upload a pcap in
+                  the browser and see the flows table and counts
   GET  /health    is the service up, and is a trained model loaded?
   POST /analyze   upload a .pcap; get every flow with the rule result,
                   the model's prediction, and the alerts, as JSON
@@ -19,7 +21,7 @@ Run it (from the repo root):
     python train_and_save.py               # once, writes models/flow_model.joblib
     uvicorn api.main:app --reload
     curl -F "file=@capture.pcap" http://127.0.0.1:8000/analyze
-Interactive docs: http://127.0.0.1:8000/docs
+Dashboard: http://127.0.0.1:8000/   Interactive docs: http://127.0.0.1:8000/docs
 """
 
 import os
@@ -27,6 +29,8 @@ import tempfile
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 import flows
 from api.detector import analyze_rows
@@ -35,6 +39,10 @@ from train_and_save import DEFAULT_MODEL_PATH, load_bundle
 # Bigger uploads are refused: rdpcap() loads the whole capture into memory.
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 CHUNK = 1024 * 1024
+
+# The dashboard files, found relative to this file so the service works
+# no matter which folder uvicorn is started from.
+STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 
 
 def model_path():
@@ -48,6 +56,14 @@ async def lifespan(app):
 
 
 app = FastAPI(title="Aegis-NDR", version="0.1.0", lifespan=lifespan)
+
+# /static/app.js and anything else in api/static/ is served as plain files.
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+@app.get("/", include_in_schema=False)
+def dashboard():
+    return FileResponse(os.path.join(STATIC_DIR, "index.html"))
 
 
 def model_info(bundle):

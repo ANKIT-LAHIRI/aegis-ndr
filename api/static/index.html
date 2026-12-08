@@ -1,0 +1,81 @@
+<!doctype html>
+<!--
+  api/static/index.html — the Aegis dashboard.
+
+  One static page, served by the FastAPI app at "/". No framework and no
+  build step: app.js calls the same JSON endpoints as curl does
+  (GET /health, POST /analyze) and draws the result into this page.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aegis-NDR</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; color: #1d2430; background: #f6f7f9; }
+    h1 { margin: 0 0 4px; font-size: 1.4rem; }
+    h2 { font-size: 1.05rem; margin: 0 0 8px; }
+    section { background: #fff; border: 1px solid #dde1e7; border-radius: 6px; padding: 12px 16px; margin-bottom: 16px; }
+    .muted { color: #5b6573; font-size: 0.9rem; }
+    .error { color: #b42318; }
+    .counts { display: flex; flex-wrap: wrap; gap: 24px; }
+    .counts table { border-collapse: collapse; }
+    .counts td { padding: 2px 12px 2px 0; }
+    .table-wrap { overflow-x: auto; }
+    #flows { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+    #flows th, #flows td { text-align: left; padding: 4px 8px; border-bottom: 1px solid #e6e9ee; white-space: nowrap; }
+    #flows th { background: #eef1f5; position: sticky; top: 0; }
+    #flows td.num { text-align: right; }
+    .sev-high { background: #fde8e7; }
+    .sev-medium { background: #fff4dc; }
+    .badge { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 0.8rem; font-weight: 600; }
+    .badge-high { background: #b42318; color: #fff; }
+    .badge-medium { background: #b54708; color: #fff; }
+    button { padding: 4px 12px; }
+  </style>
+</head>
+<body>
+  <h1>Aegis-NDR</h1>
+  <p class="muted" id="health">Checking service…</p>
+
+  <section>
+    <h2>Analyze a capture</h2>
+    <form id="upload-form">
+      <input type="file" id="pcap" name="file" accept=".pcap,.cap" required>
+      <button type="submit">Analyze</button>
+    </form>
+    <p id="status" class="muted"></p>
+  </section>
+
+  <section id="results" hidden>
+    <h2>Summary</h2>
+    <p id="summary-line"></p>
+    <div class="counts">
+      <div><strong>Model prediction</strong><table id="by-model"></table></div>
+      <div><strong>Rule result</strong><table id="by-rule"></table></div>
+      <div><strong>Alerts</strong><table id="by-severity"></table></div>
+    </div>
+  </section>
+
+  <section id="flows-section" hidden>
+    <h2>Flows</h2>
+    <label><input type="checkbox" id="alerts-only"> Show only flows with an alert</label>
+    <p class="muted">Severity: <b>high</b> = the rules and the model both call it an attack,
+      <b>medium</b> = only one of them does. Hover a severity to see why.</p>
+    <div class="table-wrap">
+      <table id="flows">
+        <thead>
+          <tr>
+            <th>#</th><th>Endpoints</th><th>Proto</th><th>Dst port</th>
+            <th>Packets</th><th>Bytes</th><th>Duration (s)</th>
+            <th>Predicted label</th><th>Confidence</th><th>Rule fired</th><th>Severity</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
