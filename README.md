@@ -95,6 +95,8 @@ Five labelled traffic categories, generated on the lab and processed through a s
 
 **API:** `train_and_save.py` trains the random forest once on all rows and saves it with joblib (`models/flow_model.joblib`, not committed). `uvicorn api.main:app` then serves `POST /analyze`, which takes a `.pcap` upload, runs it through `flows.py`, the `baseline.py` rules and the saved model, and returns every flow plus alerts as JSON (`high` when the rules and the model agree, `medium` when only one does), and `GET /health`. Without a saved model it runs on the rules alone and says so. A model trained on the synthetic dataset only proves the plumbing works.
 
+**Dashboard:** with the service running, `http://127.0.0.1:8000/` serves a single static page (`api/static/index.html` + `app.js`, plain HTML and JavaScript, no build step). Upload a `.pcap` and it shows counts per predicted class, per rule and per alert severity, and a flows table with each flow's predicted label, model confidence, the rule that fired and the alert severity (hover a severity for the reasons). It calls the same `/health` and `/analyze` endpoints as `curl`, so it adds no detection logic of its own. It is a stand-in for the React dashboard on the roadmap: it analyzes uploaded captures, not live traffic.
+
 ---
 
 ## Defense in action: fail2ban and a race-condition finding
@@ -179,6 +181,7 @@ The model correctly learned `portscan` (the one category with abundant examples)
 - [x] Replace the single train/test split with repeated stratified k-fold (`evaluate.py`): baseline vs decision tree vs random forest on the same folds, mean ± std accuracy, macro-F1, per-class recall, summed confusion matrix
 - [x] Add an unsupervised anomaly detector (`anomaly.py`): Isolation Forest trained on normal flows only, attack flows flagged vs false positives on held-out normal flows, contamination sensitivity shown
 - [x] Build a FastAPI service (`api/`) for uploaded captures: `POST /analyze` returns per-flow rule + model predictions and alerts as JSON, `GET /health`; model trained and saved once with `train_and_save.py` (joblib)
+- [x] Add a static dashboard served by the API (`api/static/`): upload a pcap, see per-class counts and a flows table with predicted label, rule fired and alert severity
 - [ ] Capture enough data for k-fold cross-validation to replace single-seed evaluation
 - [ ] Capture more `background` traffic specifically (still 1 example)
 - [ ] Implement signature detection using Suricata and compare with baseline/fail2ban
