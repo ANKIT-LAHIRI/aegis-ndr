@@ -179,3 +179,31 @@ def test_analyze_rejects_too_large(client, tmp_path, monkeypatch):
 
 def test_analyze_requires_a_file(client):
     assert client.post("/analyze").status_code == 422
+
+
+# --- dashboard ---------------------------------------------------------------
+
+def test_dashboard_page_is_served(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    page = response.text
+    assert 'id="upload-form"' in page
+    assert 'id="flows"' in page
+    assert "/static/app.js" in page
+
+
+def test_dashboard_script_is_served(client):
+    response = client.get("/static/app.js")
+    assert response.status_code == 200
+    script = response.text
+    # the page talks to the same endpoints the tests above check
+    assert '"/analyze"' in script and '"/health"' in script
+    # server values go in as text, never as HTML
+    assert ".innerHTML" not in script
+
+
+def test_dashboard_not_in_api_docs(client):
+    paths = client.get("/openapi.json").json()["paths"]
+    assert "/" not in paths
+    assert "/analyze" in paths
