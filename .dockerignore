@@ -1,0 +1,17 @@
+# Files that never go into the image (see Dockerfile).
+.git
+.github
+.gitignore
+.dockerignore
+Dockerfile
+# "**/" matters: a bare "__pycache__" only matches the top-level folder,
+# not api/__pycache__
+**/__pycache__
+**/*.pyc
+.pytest_cache
+tests/
+# real captures and saved models stay on the host; mount them if needed
+data/
+models/
+*.pcap
+*.pcapng
