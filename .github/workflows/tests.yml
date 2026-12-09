@@ -1,0 +1,61 @@
+# Runs on every push and pull request:
+#   tests   install requirements.txt and run the whole pytest suite
+#   docker  build the image, start it, and check that /health and the
+#           dashboard answer (proves the Dockerfile still works)
+name: tests
+
+on:
+  push:
+  pull_request:
+
+# This workflow only reads the code; it never needs to write to the repo.
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"      # same version as the Docker image
+          cache: pip                  # reuse downloaded packages between runs
+
+      - name: Install requirements
+        run: pip install -r requirements.txt
+
+      - name: Run pytest
+        run: pytest -v
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t aegis-ndr .
+
+      - name: Start container
+        run: docker run -d --name aegis -p 8000:8000 aegis-ndr
+
+      - name: Wait for /health, then check the dashboard
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health; then
+              echo
+              curl -fsS -o /dev/null http://127.0.0.1:8000/
+              curl -fsS -o /dev/null http://127.0.0.1:8000/static/app.js
+              echo "service is up"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "service did not answer within 60 seconds"
+          docker logs aegis
+          exit 1
+
+      - name: Show container logs
+        if: always()
+        run: docker logs aegis || true
