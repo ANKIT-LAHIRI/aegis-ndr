@@ -2,7 +2,7 @@
 
 ### A cybersecurity + machine-learning project: real-time intrusion detection on a virtualized attack lab
 
-> **Status: 🚧 In active development.** Lab infrastructure complete; attack + reconnaissance capture done; full data pipeline (capture → flow extraction → merge → analysis) verified across 5 traffic categories; a working rate-limiting defense (fail2ban) deployed and tested, including a documented race-condition finding; class imbalance addressed; a rule-based baseline detector built and evaluated (90.9%); a first trained model built and honestly found not yet competitive, with the reason diagnosed. FastAPI service and dashboard in progress. Commits landing regularly.
+> **Status: 🚧 In active development.** Lab infrastructure complete; attack + reconnaissance capture done; full data pipeline (capture → flow extraction → merge → analysis) verified across 5 traffic categories; a working rate-limiting defense (fail2ban) deployed and tested, including a documented race-condition finding; class imbalance addressed; a rule-based baseline detector built and evaluated (90.9%); a first trained model built and honestly found not yet competitive, with the reason diagnosed. A FastAPI service, a static dashboard, a Docker image and CI (pytest on every push) are in place; more lab captures are the main thing left. Commits landing regularly.
 
 A self-hosted **cybersecurity** platform for **Network Detection & Response (NDR)** — it watches live network traffic on an isolated lab, detects cyber attacks using both signature rules and machine learning, explains each alert, and can contain the threat. Built to learn **detection engineering, network security, threat detection, and applied ML/data science** end-to-end — on data I generate myself rather than a public benchmark.
 
@@ -97,6 +97,70 @@ Five labelled traffic categories, generated on the lab and processed through a s
 
 **Dashboard:** with the service running, `http://127.0.0.1:8000/` serves a single static page (`api/static/index.html` + `app.js`, plain HTML and JavaScript, no build step). Upload a `.pcap` and it shows counts per predicted class, per rule and per alert severity, and a flows table with each flow's predicted label, model confidence, the rule that fired and the alert severity (hover a severity for the reasons). It calls the same `/health` and `/analyze` endpoints as `curl`, so it adds no detection logic of its own. It is a stand-in for the React dashboard on the roadmap: it analyzes uploaded captures, not live traffic.
 
+**Packaging:** the `Dockerfile` (python:3.11-slim) runs the API and dashboard with uvicorn as a non-root user, with a Docker healthcheck on `/health`. No model is baked into the image; mount `models/` to add one. `.github/workflows/tests.yml` runs on every push: the full pytest suite on Python 3.11, and a build of the Docker image that is started and checked for `/health` and the dashboard.
+
+---
+
+## How to run
+
+Everything runs from the repo root. Python 3.11 is what CI and the Docker image use.
+
+**1. Install and test**
+
+```bash
+pip install -r requirements.txt
+pytest
+```
+
+**2. Turn captures into a dataset** (pcaps from the lab)
+
+```bash
+python flows.py captures/attack.pcap attack        # writes data/attack_flows.csv
+python flows.py captures/normal.pcap normal        # one run per labelled capture
+python merge.py                                    # data/*_flows.csv -> data/combined_flows.csv
+python analyze.py                                  # per-label averages
+python balance.py                                  # optional: data/balanced_flows.csv (portscan capped at 20)
+```
+
+**3. Evaluate**
+
+```bash
+python baseline.py                 # the hand-written rules on balanced_flows.csv
+python evaluate.py                 # k-fold: rules vs decision tree vs random forest
+python anomaly.py                  # Isolation Forest trained on normal flows only
+```
+
+Without `data/combined_flows.csv`, `evaluate.py` and `anomaly.py` fall back to the synthetic dataset and say so. Those numbers test the code, not Aegis.
+
+**4. Run the service and dashboard**
+
+```bash
+python train_and_save.py                 # once: writes models/flow_model.joblib
+uvicorn api.main:app --reload
+curl -F "file=@capture.pcap" http://127.0.0.1:8000/analyze
+```
+
+Dashboard: `http://127.0.0.1:8000/` · API docs: `http://127.0.0.1:8000/docs`
+
+**Or with Docker**
+
+```bash
+docker build -t aegis-ndr .
+docker run --rm -p 8000:8000 aegis-ndr                                   # rules only
+```
+
+To add the model, train it with the image (so the scikit-learn version matches the one that will load it) and mount the folder:
+
+```bash
+mkdir -p models
+docker run --rm -v "$PWD/data:/app/data:ro" -v "$PWD/models:/app/models" aegis-ndr python train_and_save.py
+docker run --rm -p 8000:8000 -v "$PWD/models:/app/models:ro" aegis-ndr
+```
+
+(On Linux, `models/` must be writable by uid 1000, the container's user. If that is awkward, run `python train_and_save.py` on the host instead; the service prints a warning if the scikit-learn versions differ.)
+
+`GET /health` shows whether a model was loaded and what it was trained on.
+
 ---
 
 ## Defense in action: fail2ban and a race-condition finding
@@ -164,6 +228,18 @@ The model correctly learned `portscan` (the one category with abundant examples)
 
 ---
 
+## What's left: lab work only I can do
+
+The code side is in place; these need the VMs and new captures, and no script can do them for me:
+
+- Capture more `background` traffic (still 1 flow, so it is excluded from k-fold) and more `normal` and `attack_blocked` sessions
+- Re-extract the existing pcaps with the current `flows.py`, so the dataset has the richer columns (direction, size and timing stats, FIN/RST)
+- Re-run `evaluate.py` and `anomaly.py` on the real data and record those numbers here
+- Write Suricata signatures for the scan and brute-force traffic, and compare them with the baseline and fail2ban
+- Adversarial testing: slow the scan down, spread brute-force attempts out over time, and see what each detector misses
+
+---
+
 ## Roadmap
 
 - [x] Build isolated attack lab (attacker + victim VMs with static IPs)
@@ -189,7 +265,8 @@ The model correctly learned `portscan` (the one category with abundant examples)
 - [ ] Build FastAPI service for real-time traffic analysis and alert generation
 - [ ] Develop React dashboard for visualization and live alerts
 - [ ] Perform adversarial testing (evasion techniques) and improve detection robustness
-- [ ] Dockerize the system and provide documentation + demo
+- [x] Dockerize the service and document how to run it: `Dockerfile` (python:3.11-slim, uvicorn), GitHub Actions running pytest and a Docker build check on every push, "How to run" section
+- [ ] Record a demo on real lab captures
 
 ---
 
